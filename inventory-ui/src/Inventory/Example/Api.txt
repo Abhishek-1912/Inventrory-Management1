@@ -1,0 +1,105 @@
+// src/Inventory/Api.js
+import axios from "axios";
+
+const BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:8080/api";
+const api = axios.create({
+  baseURL: BASE_URL,
+  headers: { "Content-Type": "application/json" },
+});
+
+// Keep existing functions returning axios responses (compatible with existing code)
+export async function getList() {
+  return api.get("/inventory");
+}
+
+export async function createInventory(data) {
+  return api.post("/inventory", data);
+}
+
+export async function updateInventory(id, data) {
+  return api.put(`/inventory/${id}`, data);
+}
+
+export async function deleteInventory(id) {
+  return api.delete(`/inventory/${id}`);
+}
+
+export async function searchInventory(query) {
+  try {
+    return await api.get("/inventory/search", { params: { query } });
+  } catch (err) {
+    // fallback
+    return api.get("/inventory", { params: { search: query } });
+  }
+}
+
+export async function getProductsortedbyPrice(order = "asc") {
+  try {
+    return await api.get("/inventory", { params: { sort: "price", order } });
+  } catch (err) {
+    return api.get("/inventory", { params: { sort: order } });
+  }
+}
+
+export async function searchbyStatus(status) {
+  try {
+    return await api.get("/inventory", { params: { status } });
+  } catch (err) {
+    return api.get("/inventory/status", { params: { value: status } });
+  }
+}
+
+/**
+ * Convenience for dashboard: return the raw array of items (response.data)
+ * Dashboard's code expects `const data = await fetchAll(); setItems(data);`
+ */
+export async function fetchAll() {
+  const res = await getList(); // getList returns axios response
+  // safe-guard: if backend returns { data: [...] } or directly [...]
+  return res?.data ?? res;
+}
+
+/**
+ * Try to get categories from a dedicated endpoint first.
+ * If it doesn't exist, derive unique category strings from the full list.
+ * Returns an array of strings (e.g. ["Electronics","Grocery"])
+ */
+export async function fetchCategories() {
+  try {
+    // try dedicated endpoint
+    const resp = await api.get("/inventory/categories");
+    if (Array.isArray(resp?.data)) return resp.data;
+    // otherwise fall through to derive
+  } catch (err) {
+    // endpoint might not exist — fall back to deriving categories
+  }
+
+  // fallback: derive from items
+  const res = await getList();
+  const items = res?.data ?? [];
+  const set = new Set();
+  items.forEach((it) => {
+    const c = (it.category ?? it.Category ?? "Uncategorized").toString().trim();
+    if (c) set.add(c);
+  });
+  return Array.from(set);
+}
+
+/**
+ * Named default export object to satisfy `import ... from './Api'` patterns
+ * and to avoid the ESLint "anonymous default export" warning.
+ */
+const apiExports = {
+  api, // optional expose
+  getList,
+  createInventory,
+  updateInventory,
+  deleteInventory,
+  searchInventory,
+  getProductsortedbyPrice,
+  searchbyStatus,
+  fetchAll,
+  fetchCategories,
+};
+
+export default apiExports;

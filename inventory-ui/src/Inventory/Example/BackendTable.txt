@@ -1,0 +1,116 @@
+// src/inventory/BackendTable.js
+import React, { useEffect, useState } from "react";
+import { fetchAll, searchByName, deleteItem } from "./Api";
+
+/**
+ * Props:
+ * - onEdit(item) optional: called when user wants to edit
+ * - refreshKey optional: a value to watch to re-fetch (e.g. toggle or timestamp)
+ */
+export default function BackendTable({ onEdit, refreshKey }) {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [searchText, setSearchText] = useState("");
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshKey]);
+
+  async function load() {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await fetchAll();
+      setItems(data);
+    } catch (err) {
+      setError(err.message || "Load failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function doSearch() {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await searchByName(searchText);
+      setItems(data);
+    } catch (err) {
+      setError(err.message || "Search failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleDelete(id) {
+    if (!window.confirm("Delete this item?")) return;
+    try {
+      await deleteItem(id);
+      // re-load
+      await doSearch(); // respects current search
+    } catch (err) {
+      alert("Delete failed: " + (err.message || ""));
+    }
+  }
+
+  return (
+    <div>
+      <div style={{ marginBottom: 8, display: "flex", gap: 8, alignItems: "center" }}>
+        <input
+          placeholder="Search by product name"
+          value={searchText}
+          onChange={(e) => setSearchText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") doSearch(); }}
+          style={{ padding: 8, minWidth: 220 }}
+        />
+        <button onClick={doSearch}>Search</button>
+        <button onClick={load}>Reset</button>
+      </div>
+
+      {loading && <div>Loading inventory...</div>}
+      {error && <div style={{ color: "red" }}>{error}</div>}
+
+      {!loading && !error && (
+        <div className="table-wrap">
+          <table className="inventory-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Product Name</th>
+                <th>Stock</th>
+                <th>Category</th>
+                <th>Price</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.length === 0 && (
+                <tr><td colSpan={7} style={{ padding: 12 }}>No items found.</td></tr>
+              )}
+              {items.map(it => {
+                const stock = Number(it.stock ?? it.Stock ?? 0);
+                return (
+                  <tr key={it.id}>
+                    <td>{it.id}</td>
+                    <td>{it.productName ?? it.productname ?? "-"}</td>
+                    <td>{stock}</td>
+                    <td>{it.category ?? "-"}</td>
+                    <td>{it.price ?? "-"}</td>
+                    <td>{it.status ?? "-"}</td>
+                    <td>
+                      <button onClick={() => onEdit && onEdit(it)} style={{ marginRight: 8 }}>Edit</button>
+                      <button onClick={() => handleDelete(it.id)} style={{ color: "red" }}>Delete</button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
